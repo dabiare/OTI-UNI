@@ -1,0 +1,50 @@
+// ECG (AD8232) + PPG (MAX30105) con Arduino Mega
+// AD8232: OUTPUT -> A0, LO+ -> 10, LO- -> 11
+// MAX30105: VIN -> 3.3V, SDA -> 20, SCL -> 21
+#include <Wire.h>
+#include "MAX30105.h"
+
+MAX30105 ppg;
+const int PIN_ECG = A0;
+const int PIN_LO_MAS = 10;
+const int PIN_LO_MENOS = 11;
+const unsigned long PERIODO_US = 4000;  // ECG a 250 Hz
+unsigned long siguiente = 0;
+
+void setup() {
+  Serial.begin(230400);
+  pinMode(PIN_LO_MAS, INPUT);
+  pinMode(PIN_LO_MENOS, INPUT);
+  if (!ppg.begin(Wire, I2C_SPEED_FAST)) {
+    Serial.println("ERROR: no encuentro el MAX30105. Revisa SDA y SCL.");
+    while (1);
+  }
+  // brillo, promedio, modo LED (2 = rojo + IR), muestras/s, ancho de pulso, rango
+  ppg.setup(60, 1, 2, 200, 411, 16384);
+  siguiente = micros();
+}
+
+void loop() {
+  ppg.check();
+  while (ppg.available()) {
+    unsigned long t = micros();
+    Serial.print("P,");
+    Serial.print(t);
+    Serial.print(",");
+    Serial.println(ppg.getFIFOIR());
+    ppg.nextSample();
+  }
+  if (micros() - siguiente >= PERIODO_US) {
+    siguiente += PERIODO_US;
+    int ecg = analogRead(PIN_ECG);
+    unsigned long t = micros();
+    int suelto = (digitalRead(PIN_LO_MAS) == HIGH ||
+                  digitalRead(PIN_LO_MENOS) == HIGH) ? 1 : 0;
+    Serial.print("E,");
+    Serial.print(t);
+    Serial.print(",");
+    Serial.print(ecg);
+    Serial.print(",");
+    Serial.println(suelto);
+  }
+}
